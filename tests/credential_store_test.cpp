@@ -66,6 +66,19 @@ int main() {
   CHECK(h, empty_back.ok());
   CHECK(h, empty_back.value().size() == 0);
 
+  // A single zero byte is a real value, distinct from empty;
+  // its round trip must not be confused with the empty case.
+  {
+    const std::vector<std::byte> one_zero = {std::byte{0x00}};
+    CHECK(h, store.put("one-zero-key", one_zero).ok());
+    auto zero_back = store.get("one-zero-key");
+    CHECK(h, zero_back.ok());
+    CHECK(h, zero_back.value().size() == 1);
+    CHECK(h, string_of(zero_back.value().data()) == string_of(one_zero));
+    auto empty_again = store.get("empty-key");
+    CHECK(h, empty_again.ok() && empty_again.value().size() == 0);
+  }
+
   // Distinct keys are isolated from each other.
   CHECK(h, store.put("key-a", bytes_of("value-a")).ok());
   CHECK(h, store.put("key-b", bytes_of("value-b")).ok());
