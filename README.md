@@ -2,7 +2,7 @@
 
 **安全原语**：可复用安全原语：凭据存储、输出脱敏原语，以及出站（egress）判定与配额记账的钩子接口。具体策略与阈值由应用层注入，本仓不内置产品策略。
 
-> 状态：初始化阶段，尚无可构建发布物。本仓为独立仓库，由主仓在验收后以 Git submodule 钉版引入组装；执行计划与任务分解以本仓任务文档维护。
+> 状态：凭据、脱敏与钩子原语已实现并由本地测试覆盖（Windows DPAPI 路径）；Linux 与 macOS 后端以平台守卫隔离，待 CI 三平台矩阵验证。本仓为独立仓库，由主仓在验收后以 Git submodule 钉版引入组装。
 
 ## 功能
 
@@ -21,12 +21,12 @@
 
 ```cmake
 find_package(zeta-security REQUIRED)
-target_link_libraries(your_target PRIVATE zeta_security)
+target_link_libraries(your_target PRIVATE zeta_security::zeta_security)
 ```
 
 ## 构建与测试
 
-CMake presets 由 bootstrap 任务建立；目标命令如下，建成后以 preset 为准：
+使用 presets 构建：`cmake --preset dev && cmake --build --preset dev && ctest --preset dev`（另有 `release`、`asan`）。通用命令如下，作为无 preset 环境的回退：
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
