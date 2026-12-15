@@ -11,12 +11,12 @@
 
 ## 环境与命令
 
-- 语言与构建：C++20，CMake；preset 由 bootstrap 任务建立，建成后以 preset 名替换下方通用命令。
+- 语言与构建：C++20，CMake；presets 为 `dev`、`release`、`asan`（`cmake --preset dev` 等），下方为通用回退命令。
 - 配置：`cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug`
 - 构建：`cmake --build build`
 - 全量测试：`ctest --test-dir build --output-on-failure`
 - 单个测试：`ctest --test-dir build -R <pattern> --output-on-failure`
-- 上游仓只经其安装产物以 find_package 消费（同级旁路构建目录）；不要从源码树直接包含上游的内部头。
+- 上游仓经 `libs/` 下钉版的 Git submodule 以 `add_subdirectory` 消费（目标 `zeta_runtime`、`zeta_process`）；只包含上游公共头，不要包含其内部头。禁止 FetchContent 与构建期下载。
 
 ## 代码风格
 
