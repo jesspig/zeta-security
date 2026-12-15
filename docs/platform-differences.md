@@ -15,6 +15,14 @@ none of them changes the public header (risk R-01).
 | Corrupt data | Unprotect failure after the blob exists maps to `kCorrupt` | Kernel validates payloads; read failures map to `kBackendUnavailable` | Unreadable item data maps to `kCorrupt`/`kBackendUnavailable` |
 | Key encoding | Any bytes up to the common 256-byte bound (hashed for the file name) | Description bytes up to the common bound | Account must be valid UTF-8; other byte keys are `kInvalidArgument` |
 
+Linux and macOS payloads carry a one-byte storage marker prefix
+(marker plus value bytes) so that empty values are storable:
+the kernel rejects zero-length user-key payloads and some
+Keychain versions reject zero-length item data. Decoding strips
+the marker; a payload without it is corrupt. The Windows DPAPI
+backend stores the value bytes directly (zero-length plaintext
+is accepted there) and needs no marker.
+
 Common contract on every platform: empty or over-bound keys are
 `kInvalidArgument` before any backend call; missing keys are
 `kNotFound`; backend failure is `kBackendUnavailable` with only

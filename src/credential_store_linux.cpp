@@ -62,22 +62,31 @@ Error backend_error() {
   return make_error(ErrorCode::kBackendUnavailable, errno);
 }
 
+// Storage encoding marker: every payload is stored as this
+// byte followed by the value bytes. See put() for the reason.
+constexpr std::byte kStorageMarker = std::byte{0x01};
+
 class LinuxBackend final : public CredentialBackend {
  public:
   Result<void> put(std::string_view key,
                    std::span<const std::byte> value) const override {
-    if (value.size() > 32767U) {
+    // The kernel rejects zero-length user-key payloads, so the
+    // stored form is marker + value: an empty value stores as
+    // the marker alone (length 1) and stays distinct from every
+    // non-empty value, including a single zero byte.
+    if (value.size() >= 32767U) {
       return make_error(ErrorCode::kInvalidArgument);
     }
+    std::vector<std::byte> stored;
+    stored.reserve(value.size() + 1U);
+    stored.push_back(kStorageMarker);
+    stored.insert(stored.end(), value.begin(), value.end());
     const long keyring_id = session_keyring();
     if (keyring_id < 0) return backend_error();
     const std::string description(key);
-    static const std::byte kEmptyByte = std::byte{0};
-    const void* payload =
-        value.empty() ? static_cast<const void*>(&kEmptyByte)
-                      : static_cast<const void*>(value.data());
     const long key_id = static_cast<long>(::syscall(
-        SYS_add_key, "user", description.c_str(), payload, value.size(),
+        SYS_add_key, "user", description.c_str(),
+        static_cast<const void*>(stored.data()), stored.size(),
         keyring_id));
     if (key_id < 0) return backend_error();
     return Result<void>::success();
@@ -103,7 +112,12 @@ class LinuxBackend final : public CredentialBackend {
       }
       if (static_cast<std::size_t>(read) <= buffer.size()) {
         buffer.resize(static_cast<std::size_t>(read));
-        return SecretBytes(std::span<const std::byte>(buffer));
+        if (buffer.empty() || buffer.front() != kStorageMarker) {
+          return make_error(ErrorCode::kCorrupt);
+        }
+        if (buffer.size() == 1U) return SecretBytes{};
+        return SecretBytes(std::span<const std::byte>(
+            buffer.data() + 1, buffer.size() - 1U));
       }
       buffer.resize(static_cast<std::size_t>(read));
     }

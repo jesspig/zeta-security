@@ -1,4 +1,5 @@
 #include <string>
+#include <vector>
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
@@ -67,6 +68,10 @@ CfRef make_query(std::string_view key, ErrorCode& failure) {
   return dict;
 }
 
+// Storage encoding marker: every payload is stored as this
+// byte followed by the value bytes. See put() for the reason.
+constexpr std::byte kStorageMarker = std::byte{0x01};
+
 Error from_status(OSStatus status) {
   if (status == errSecItemNotFound) return make_error(ErrorCode::kNotFound);
   return make_error(ErrorCode::kBackendUnavailable, static_cast<int>(status));
@@ -79,12 +84,20 @@ class MacosBackend final : public CredentialBackend {
     ErrorCode failure = ErrorCode::kOk;
     CfRef query = make_query(key, failure);
     if (query.get() == nullptr) return make_error(failure);
-    static const std::byte kEmptyByte = std::byte{0};
+    // Same storage encoding as the Linux backend. A
+    // zero-length kSecValueData payload is rejected with
+    // errSecParam by some Keychain versions, so the stored
+    // form is marker + value: an empty value stores as the
+    // marker alone (length 1) and stays distinct from every
+    // non-empty value, including a single zero byte.
+    std::vector<std::byte> stored;
+    stored.reserve(value.size() + 1U);
+    stored.push_back(kStorageMarker);
+    stored.insert(stored.end(), value.begin(), value.end());
     CfRef data(CFDataCreate(
         kCFAllocatorDefault,
-        reinterpret_cast<const UInt8>(
-            value.empty() ? &kEmptyByte : value.data()),
-        static_cast<CFIndex>(value.size())));
+        reinterpret_cast<const UInt8*>(stored.data()),
+        static_cast<CFIndex>(stored.size())));
     if (data.get() == nullptr) {
       return make_error(ErrorCode::kBackendUnavailable);
     }
@@ -129,12 +142,17 @@ class MacosBackend final : public CredentialBackend {
     CfRef result_ref(result);
     const auto* data = reinterpret_cast<CFDataRef>(result_ref.get());
     const CFIndex length = CFDataGetLength(data);
-    if (length == 0) return SecretBytes{};
+    if (length == 0) return make_error(ErrorCode::kCorrupt);
     const UInt8* bytes = CFDataGetBytePtr(data);
     if (bytes == nullptr) return make_error(ErrorCode::kCorrupt);
+    if (bytes[0] !=
+        static_cast<UInt8>(static_cast<unsigned char>(kStorageMarker))) {
+      return make_error(ErrorCode::kCorrupt);
+    }
+    if (length == 1) return SecretBytes{};
     return SecretBytes(std::span<const std::byte>(
-        reinterpret_cast<const std::byte*>(bytes),
-        static_cast<std::size_t>(length)));
+        reinterpret_cast<const std::byte*>(bytes + 1),
+        static_cast<std::size_t>(length - 1)));
   }
 
   Result<void> erase(std::string_view key) const override {
