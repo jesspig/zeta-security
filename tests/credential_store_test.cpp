@@ -32,7 +32,9 @@ int main() {
   CHECK(h, std::string_view(missing.error().spec_code()) == "E-SEC-01");
   auto missing_exists = store.exists("absent-key");
   CHECK(h, missing_exists.ok());
-  CHECK(h, !missing_exists.value());
+  if (missing_exists.ok()) {
+    CHECK(h, !missing_exists.value());
+  }
 
   // Basic round trip.
   const std::string secret_text = "s3cr3t-value-for-round-trip";
@@ -40,7 +42,9 @@ int main() {
   CHECK(h, store.put("api-key", secret).ok());
   auto read_back = store.get("api-key");
   CHECK(h, read_back.ok());
-  CHECK(h, string_of(read_back.value().data()) == secret_text);
+  if (read_back.ok()) {
+    CHECK(h, string_of(read_back.value().data()) == secret_text);
+  }
   auto exists = store.exists("api-key");
   CHECK(h, exists.ok() && exists.value());
 
@@ -49,7 +53,9 @@ int main() {
   CHECK(h, store.put("api-key", bytes_of(replaced)).ok());
   auto after_overwrite = store.get("api-key");
   CHECK(h, after_overwrite.ok());
-  CHECK(h, string_of(after_overwrite.value().data()) == replaced);
+  if (after_overwrite.ok()) {
+    CHECK(h, string_of(after_overwrite.value().data()) == replaced);
+  }
 
   // Binary payload with embedded NUL bytes round-trips byte-exact.
   std::vector<std::byte> binary = {std::byte{0x00}, std::byte{0xff},
@@ -58,13 +64,17 @@ int main() {
   CHECK(h, store.put("binary-key", binary).ok());
   auto binary_back = store.get("binary-key");
   CHECK(h, binary_back.ok());
-  CHECK(h, string_of(binary_back.value().data()) == string_of(binary));
+  if (binary_back.ok()) {
+    CHECK(h, string_of(binary_back.value().data()) == string_of(binary));
+  }
 
   // Empty value round-trips as empty.
   CHECK(h, store.put("empty-key", std::span<const std::byte>{}).ok());
   auto empty_back = store.get("empty-key");
   CHECK(h, empty_back.ok());
-  CHECK(h, empty_back.value().size() == 0);
+  if (empty_back.ok()) {
+    CHECK(h, empty_back.value().size() == 0);
+  }
 
   // A single zero byte is a real value, distinct from empty;
   // its round trip must not be confused with the empty case.
@@ -73,8 +83,10 @@ int main() {
     CHECK(h, store.put("one-zero-key", one_zero).ok());
     auto zero_back = store.get("one-zero-key");
     CHECK(h, zero_back.ok());
-    CHECK(h, zero_back.value().size() == 1);
-    CHECK(h, string_of(zero_back.value().data()) == string_of(one_zero));
+    if (zero_back.ok()) {
+      CHECK(h, zero_back.value().size() == 1);
+      CHECK(h, string_of(zero_back.value().data()) == string_of(one_zero));
+    }
     auto empty_again = store.get("empty-key");
     CHECK(h, empty_again.ok() && empty_again.value().size() == 0);
   }
@@ -92,7 +104,9 @@ int main() {
   auto reopened = make_store(tmp.path);
   auto reopened_read = reopened.get("key-a");
   CHECK(h, reopened_read.ok());
-  CHECK(h, string_of(reopened_read.value().data()) == "value-a");
+  if (reopened_read.ok()) {
+    CHECK(h, string_of(reopened_read.value().data()) == "value-a");
+  }
 
   // Erase removes the entry; a second erase reports NotFound.
   CHECK(h, store.erase("key-a").ok());
@@ -127,8 +141,10 @@ int main() {
     CHECK(h, store.put("max-value-key", at_max).ok());
     auto max_back = store.get("max-value-key");
     CHECK(h, max_back.ok());
-    CHECK(h, max_back.value().size() == at_max.size());
-    CHECK(h, string_of(max_back.value().data()) == string_of(at_max));
+    if (max_back.ok()) {
+      CHECK(h, max_back.value().size() == at_max.size());
+      CHECK(h, string_of(max_back.value().data()) == string_of(at_max));
+    }
     const std::vector<std::byte> over_max(
         zeta::security::kMaxCredentialValueBytes + 1, std::byte{0x61});
     CHECK(h, store.put("over-value-key", over_max).error().code ==

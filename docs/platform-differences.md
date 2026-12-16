@@ -24,11 +24,13 @@ backend stores the value bytes directly (zero-length plaintext
 is accepted there) and needs no marker.
 
 Value length: one unified bound on every platform
-(`kMaxCredentialValueBytes`, 32766 bytes), enforced by the
-common layer before any backend runs. The Linux marker byte
-is included in that backend's payload accounting, which is
-what sets the shared ceiling; Windows and macOS apply the
-same bound even though their backends could store more.
+(`kMaxCredentialValueBytes`, 32765 bytes), enforced by the
+common layer before any backend runs. On Linux the stored
+payload is marker plus value (at most 32766 encoded bytes),
+kept below the kernel user-key payload limit with margin;
+that encoded-length constraint sets the shared ceiling.
+Windows and macOS apply the same bound even though their
+backends could store more.
 
 Scope correspondence: this store models OS-backed byte
 storage only. Placeholder binding/resolution, issuance

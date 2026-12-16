@@ -73,8 +73,11 @@ class LinuxBackend final : public CredentialBackend {
     // The kernel rejects zero-length user-key payloads, so the
     // stored form is marker + value: an empty value stores as
     // the marker alone (length 1) and stays distinct from every
-    // non-empty value, including a single zero byte.
-    if (value.size() >= 32767U) {
+    // non-empty value, including a single zero byte. The
+    // encoded length (value + marker) stays below the kernel
+    // user-key payload limit via the shared bound; this check
+    // is defense in depth behind the common-layer validation.
+    if (value.size() > kMaxCredentialValueBytes) {
       return make_error(ErrorCode::kInvalidArgument);
     }
     std::vector<std::byte> stored;
