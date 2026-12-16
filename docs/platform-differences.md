@@ -23,6 +23,21 @@ the marker; a payload without it is corrupt. The Windows DPAPI
 backend stores the value bytes directly (zero-length plaintext
 is accepted there) and needs no marker.
 
+Value length: one unified bound on every platform
+(`kMaxCredentialValueBytes`, 32766 bytes), enforced by the
+common layer before any backend runs. The Linux marker byte
+is included in that backend's payload accounting, which is
+what sets the shared ceiling; Windows and macOS apply the
+same bound even though their backends could store more.
+
+Scope correspondence: this store models OS-backed byte
+storage only. Placeholder binding/resolution, issuance
+checks (binding and TTL), rotation/revocation/status
+lifecycles and credential-bearing request header rewriting
+are application-layer semantics built on top of
+put/get/erase; they have no counterpart in this primitive
+and must be provided by the consuming application.
+
 Common contract on every platform: empty or over-bound keys are
 `kInvalidArgument` before any backend call; missing keys are
 `kNotFound`; backend failure is `kBackendUnavailable` with only
