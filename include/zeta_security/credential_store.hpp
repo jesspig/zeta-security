@@ -12,6 +12,13 @@
 // reason code; key and value bytes never appear in error text.
 // Policy (which keys exist, lifetimes, rotation) belongs to the
 // consuming application, not to this primitive.
+//
+// Correspondence note: this store is a byte-storage mechanism
+// only. Binding placeholders to stored values, issuance checks
+// (binding/TTL), rotation/revocation/status lifecycles and
+// applying credentials to outbound requests are
+// application-layer semantics built on top of put/get/erase;
+// they are intentionally not modelled here.
 
 #include <cstddef>
 #include <filesystem>
@@ -23,6 +30,13 @@
 #include "zeta_security/error.hpp"
 
 namespace zeta::security {
+
+// Unified value-length bound on every platform. The tightest
+// backend payload limit (kernel user-key payload, including
+// its one-byte storage marker) sets this ceiling; the common
+// layer enforces it before any backend is reached, so Windows,
+// Linux and macOS all accept and reject exactly the same sizes.
+inline constexpr std::size_t kMaxCredentialValueBytes = 32766;
 
 // Owning byte buffer for credential material. Move-only; the
 // destructor and wipe() overwrite the bytes before releasing.
@@ -65,8 +79,9 @@ class CredentialStore {
   CredentialStore(CredentialStore&&) noexcept;
   CredentialStore& operator=(CredentialStore&&) noexcept;
 
-  // Insert or replace the value for key. Empty keys and keys
-  // longer than the backend-portable bound are invalid.
+  // Insert or replace the value for key. Empty keys, keys
+  // longer than the backend-portable bound, and values longer
+  // than kMaxCredentialValueBytes are invalid.
   Result<void> put(std::string_view key,
                    std::span<const std::byte> value);
   Result<void> put(std::string_view key, const SecretBytes& value);

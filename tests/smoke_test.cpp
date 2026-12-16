@@ -10,12 +10,12 @@ int main() {
 
   // Umbrella header smoke: one call per public surface.
   auto redacted = redact_text("password=hunter2",
-                              {RedactionRule::field("password")});
+                              {RedactionRule::regex("(password=)[^\\s]+", "$1***")});
   CHECK(h, redacted.ok() &&
              contains(redacted.value(), "password=***"));
 
   SecurityHooks hooks;
-  auto denied = hooks.check_egress(EgressRequest{"x.test", "connect", 1});
+  auto denied = hooks.check_egress(EgressRequest{.host = "x.test", .port = 443, .scheme = "https"});
   CHECK(h, !denied.ok());
   CHECK(h, denied.error().code == ErrorCode::kHookMissing);
 
