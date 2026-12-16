@@ -29,9 +29,12 @@ add_subdirectory(libs/zeta-process)
 set(BUILD_TESTING ${ZETA_SECURITY_TESTING_SAVED})
 
 add_library(zeta_security
+  src/atomic_file.cpp
   src/credential_store.cpp
   src/error.cpp
   src/hooks.cpp
+  src/outbox.cpp
+  src/path_boundary.cpp
   src/redaction.cpp
 )
 add_library(zeta_security::zeta_security ALIAS zeta_security)
@@ -113,7 +116,7 @@ if(BUILD_TESTING)
     endif()
   endif()
 
-  foreach(zeta_security_test credential_store redaction hooks no_leak)
+  foreach(zeta_security_test credential_store redaction hooks no_leak atomic_file path_boundary outbox)
     add_executable(zeta_security_${zeta_security_test}_test
       tests/${zeta_security_test}_test.cpp)
     target_link_libraries(zeta_security_${zeta_security_test}_test

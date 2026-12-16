@@ -1,4 +1,5 @@
 #include <memory>
+#include <vector>
 #include <stdexcept>
 #include <string>
 
@@ -12,8 +13,10 @@
 namespace {
 using zeta::security::CredentialStore;
 using zeta::security::CredentialStoreOptions;
+using zeta::security::EgressReason;
 using zeta::security::EgressRequest;
-using zeta::security::HookDecision;
+using zeta::security::EgressVerdict;
+using zeta::security::HookDenialRecord;
 using zeta::security::PolicyHooks;
 using zeta::security::QuotaRequest;
 using zeta::security::RedactionRule;
@@ -36,6 +39,15 @@ bool clean(std::string_view surface) {
     if (contains(surface, canary)) return false;
   }
   return true;
+}
+
+EgressRequest egress_req() {
+  EgressRequest request;
+  request.host = "CANARY-LEAK-DEST-9f27d";
+  request.port = 443;
+  request.scheme = "https";
+  request.destination = "https://CANARY-LEAK-DEST-9f27d/";
+  return request;
 }
 }  // namespace
 
@@ -77,22 +89,22 @@ int main() {
   {
     SecurityHooks bare;
     auto d1 = bare.check_egress(
-        EgressRequest{"CANARY-LEAK-DEST-9f27d", "connect", 1});
+        egress_req());
     CHECK(h, !d1.ok() && clean(d1.error().message()));
     auto q1 = bare.charge_quota(QuotaRequest{"CANARY-LEAK-RESOURCE-9f27d", 1});
     CHECK(h, !q1.ok() && clean(q1.error().message()));
 
     PolicyHooks policy;
     policy.egress_judge = [](const EgressRequest&) {
-      return HookDecision::kDeny;
+      return EgressVerdict{false, EgressReason::kEgressDenied};
     };
-    policy.quota_charger = [](const QuotaRequest&) { return false; };
+    policy.quota_reserver = [](const QuotaRequest&) { return false; };
     SecurityHooks hooks(policy);
     auto d2 = hooks.check_egress(
-        EgressRequest{"CANARY-LEAK-DEST-9f27d", "connect", 1});
-    CHECK(h, d2.ok() && d2.value() == HookDecision::kDeny);
+        egress_req());
+    CHECK(h, d2.ok() && !d2.value().allowed);
     auto denied = hooks.authorize(
-        EgressRequest{"CANARY-LEAK-DEST-9f27d", "connect", 1},
+        egress_req(),
         QuotaRequest{"CANARY-LEAK-RESOURCE-9f27d", 1});
     CHECK(h, !denied.ok() && clean(denied.error().message()));
     auto refused = hooks.charge_quota(
@@ -100,19 +112,44 @@ int main() {
     CHECK(h, !refused.ok() && clean(refused.error().message()));
 
     PolicyHooks throwing;
-    throwing.egress_judge = [](const EgressRequest&) -> HookDecision {
+    throwing.egress_judge = [](const EgressRequest&) -> EgressVerdict {
       throw std::runtime_error("CANARY-LEAK-THROW-9f27d");
     };
-    throwing.quota_charger = [](const QuotaRequest&) -> bool {
+    throwing.quota_reserver = [](const QuotaRequest&) -> bool {
       throw std::runtime_error("CANARY-LEAK-THROW-9f27d");
     };
     SecurityHooks throwing_hooks(throwing);
     auto d3 = throwing_hooks.check_egress(
-        EgressRequest{"CANARY-LEAK-DEST-9f27d", "connect", 1});
+        egress_req());
     CHECK(h, !d3.ok() && clean(d3.error().message()));
     auto q3 = throwing_hooks.charge_quota(
         QuotaRequest{"CANARY-LEAK-RESOURCE-9f27d", 1});
     CHECK(h, !q3.ok() && clean(q3.error().message()));
+  }
+
+  // Injected denial sink: records carry fixed fields only (S-07).
+  {
+    std::vector<HookDenialRecord> captured;
+    PolicyHooks sink_policy;
+    sink_policy.egress_judge = [](const EgressRequest&) {
+      return EgressVerdict{false, EgressReason::kPrivateAddress};
+    };
+    sink_policy.quota_reserver = [](const QuotaRequest&) { return false; };
+    sink_policy.denial_sink =
+        [&](const HookDenialRecord& r) { captured.push_back(r); };
+    SecurityHooks sink_hooks(sink_policy);
+    auto denied2 = sink_hooks.authorize(
+        egress_req(), QuotaRequest{"CANARY-LEAK-RESOURCE-9f27d", 1});
+    CHECK(h, !denied2.ok() && clean(denied2.error().message()));
+    auto refused2 = sink_hooks.charge_quota(
+        QuotaRequest{"CANARY-LEAK-RESOURCE-9f27d", 1});
+    CHECK(h, !refused2.ok() && clean(refused2.error().message()));
+    CHECK(h, captured.size() == 2);
+    for (const HookDenialRecord& r : captured) {
+      CHECK(h, clean(r.event));
+      CHECK(h, clean(r.code));
+      CHECK(h, clean(r.reason));
+    }
   }
 
   // Redaction errors never echo the injected pattern.

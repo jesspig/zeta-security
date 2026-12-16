@@ -118,6 +118,23 @@ int main() {
         ErrorCode::kInvalidArgument);
   CHECK(h, store.get(huge_key).error().code == ErrorCode::kInvalidArgument);
 
+  // Unified value-length bound (S-08): the declared maximum
+  // round-trips on every platform; one byte over is invalid
+  // before any backend is reached.
+  {
+    const std::vector<std::byte> at_max(
+        zeta::security::kMaxCredentialValueBytes, std::byte{0x61});
+    CHECK(h, store.put("max-value-key", at_max).ok());
+    auto max_back = store.get("max-value-key");
+    CHECK(h, max_back.ok());
+    CHECK(h, max_back.value().size() == at_max.size());
+    CHECK(h, string_of(max_back.value().data()) == string_of(at_max));
+    const std::vector<std::byte> over_max(
+        zeta::security::kMaxCredentialValueBytes + 1, std::byte{0x61});
+    CHECK(h, store.put("over-value-key", over_max).error().code ==
+          ErrorCode::kInvalidArgument);
+  }
+
   // put accepts a SecretBytes value directly.
   {
     std::vector<std::byte> payload = bytes_of("secret-bytes-value");

@@ -190,7 +190,9 @@ CredentialStore& CredentialStore::operator=(CredentialStore&&) noexcept =
 
 Result<void> CredentialStore::put(std::string_view key,
                                   std::span<const std::byte> value) {
-  if (!valid_key(key)) return make_error(ErrorCode::kInvalidArgument);
+  if (!valid_key(key) || value.size() > kMaxCredentialValueBytes) {
+    return make_error(ErrorCode::kInvalidArgument);
+  }
   if (!impl_ || !impl_->backend) {
     return make_error(ErrorCode::kBackendUnavailable);
   }
