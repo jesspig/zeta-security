@@ -32,11 +32,14 @@
 namespace zeta::security {
 
 // Unified value-length bound on every platform. The tightest
-// backend payload limit (kernel user-key payload, including
-// its one-byte storage marker) sets this ceiling; the common
-// layer enforces it before any backend is reached, so Windows,
-// Linux and macOS all accept and reject exactly the same sizes.
-inline constexpr std::size_t kMaxCredentialValueBytes = 32766;
+// backend payload limit sets this ceiling: the Linux backend
+// stores marker + value, and that encoded payload must stay
+// below the kernel user-key limit, so the ceiling keeps the
+// encoded length (at most 32766 bytes) under it with margin.
+// The common layer enforces the bound before any backend is
+// reached, so Windows, Linux and macOS accept and reject
+// exactly the same sizes.
+inline constexpr std::size_t kMaxCredentialValueBytes = 32765;
 
 // Owning byte buffer for credential material. Move-only; the
 // destructor and wipe() overwrite the bytes before releasing.
